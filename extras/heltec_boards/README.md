@@ -36,11 +36,11 @@ Select the board name that matches the hardware revision printed on your PCB. Ea
 
 ## Use in an ESP-IDF project
 
-In your application's `main/idf_component.yml`, point `override_path` at this directory in your Heltec_ESP32 checkout. The pack requires ESP Board Manager 0.7.6 or later. The example pins the version used for build validation.
+In your application's `main/idf_component.yml`, point `override_path` at this directory in your Heltec_ESP32 checkout. The pack uses the ESP Board Manager version constraint `~1.0.0-beta1`. Version `1.0.0-beta1` clears the device handle even if driver cleanup fails.
 
 ```yaml
 dependencies:
-  espressif/esp_board_manager: "0.7.6"
+  espressif/esp_board_manager: "~1.0.0-beta1"
   heltec/heltec_boards:
     override_path: /absolute/path/to/Heltec_ESP32/extras/heltec_boards
     require: "no"
@@ -95,10 +95,21 @@ void app_main(void)
 }
 ```
 
-The app borrows display handles from Board Manager. Stop drawing before deinitializing the device. On models where Vext supplies the OLED, deinitializing the OLED also switches off the rail on the board header.
+The app borrows display handles from Board Manager. Stop drawing before deinitializing the device. Detach any application-owned I2C devices from the OLED bus before deinitializing the OLED. On Vext models, successful OLED cleanup also switches off the rail on the board header. If the bus cannot be released, the driver skips the power-off request to keep the I2C pull-ups powered. After a driver deinit error, Board Manager rejects further handle lookups and OLED initialization until restart.
 
 For LoRa and E-Ink, use the SPI host and control pins listed on the board page to attach the driver for the fitted chip or panel. Release any app-owned SPI devices before deinitializing Board Manager. Tracker board definitions initialize `uart_gnss` for the onboard GNSS. Use `esp_board_manager_get_periph_handle()` to borrow a GPIO, SPI or UART handle by name.
 
+## OLED lifecycle tests
+
+From the repository root, run the standalone tests with Python 3 and a host C compiler. To test against ESP Board Manager 1.0.0-beta1 sources, pass the component directory to the second command (requires a GNU-compatible ELF linker).
+
+```sh
+python3 extras/heltec_boards/tests/run_oled_lifecycle_tests.py
+python3 extras/heltec_boards/tests/run_oled_lifecycle_tests.py --bmgr-dir /path/to/esp-board-manager/esp_board_manager
+```
+
+Both modes check all ten OLED sources against their respective variants and compile one driver per variant. The tests simulate LCD, I2C and power operations and enable ASan and UBSan when supported.
+
 ## Verification
 
-Board discovery, configuration generation and firmware builds were checked with ESP Board Manager 0.7.6 on ESP-IDF 5.5.4 and 6.1-dev. Hardware bring-up remains to be verified.
+Board selection, configuration generation and firmware builds were checked with ESP Board Manager `1.0.0-beta1` for `heltec_wifi_kit_32_v1` on ESP-IDF 5.5.4 and `heltec_wifi_lora_32_v4_r8` on ESP-IDF 6.1-dev. Hardware bring-up remains to be verified.

@@ -13,6 +13,7 @@
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_ssd1306.h"
+#include "esp_log.h"
 #include "esp_board_entry.h"
 #include "esp_board_periph.h"
 #include "gen_board_device_custom.h"
@@ -28,19 +29,31 @@ static struct {
 
 static esp_err_t oled_ssd1306_release(void)
 {
+    esp_err_t ret = ESP_OK;
     if (s_oled.panel != NULL) {
-        ESP_RETURN_ON_ERROR(esp_lcd_panel_del(s_oled.panel), TAG, "Delete panel failed");
+        ret = esp_lcd_panel_del(s_oled.panel);
         s_oled.panel = NULL;
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "Delete panel failed: %s", esp_err_to_name(ret));
+        }
     }
     if (s_oled.io != NULL) {
-        ESP_RETURN_ON_ERROR(esp_lcd_panel_io_del(s_oled.io), TAG, "Delete panel IO failed");
+        esp_err_t err = esp_lcd_panel_io_del(s_oled.io);
         s_oled.io = NULL;
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "Delete panel IO failed: %s", esp_err_to_name(err));
+            ret = ret != ESP_OK ? ret : err;
+        }
     }
     if (s_oled.bus_name != NULL) {
-        ESP_RETURN_ON_ERROR(esp_board_periph_unref_handle(s_oled.bus_name), TAG, "Release I2C reference failed");
+        esp_err_t err = esp_board_periph_unref_handle(s_oled.bus_name);
         s_oled.bus_name = NULL;
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "Release I2C reference failed: %s", esp_err_to_name(err));
+            ret = ret != ESP_OK ? ret : err;
+        }
     }
-    return ESP_OK;
+    return ret;
 }
 
 static int oled_ssd1306_init(void *cfg, int cfg_size, void **device_handle)

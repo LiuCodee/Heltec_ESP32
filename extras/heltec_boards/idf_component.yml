@@ -19,5 +19,9 @@ targets:
 dependencies:
   idf: '>=5.4'
   espressif/esp_board_manager:
-    version: '>=0.7.6'
+    version: '~1.0.0-beta1'
     require: public
+files:
+  exclude:
+    - 'tests/**'
+    - 'tests/**/*'

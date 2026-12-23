@@ -15,6 +15,7 @@
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_ssd1306.h"
+#include "esp_log.h"
 #include "esp_board_device.h"
 #include "esp_board_entry.h"
 #include "esp_board_periph.h"
@@ -22,7 +23,6 @@
 
 static const char *TAG = "heltec_oled";
 static const char *OLED_DEVICE = "oled_ssd1306";
-static const char *VEXT_DEVICE = "vext_power";
 
 // Each board has one OLED. Keep its IO and bus reference outside the native panel.
 static struct {
@@ -33,19 +33,31 @@ static struct {
 
 static esp_err_t oled_ssd1306_release(void)
 {
+    esp_err_t ret = ESP_OK;
     if (s_oled.panel != NULL) {
-        ESP_RETURN_ON_ERROR(esp_lcd_panel_del(s_oled.panel), TAG, "Delete panel failed");
+        ret = esp_lcd_panel_del(s_oled.panel);
         s_oled.panel = NULL;
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "Delete panel failed: %s", esp_err_to_name(ret));
+        }
     }
     if (s_oled.io != NULL) {
-        ESP_RETURN_ON_ERROR(esp_lcd_panel_io_del(s_oled.io), TAG, "Delete panel IO failed");
+        esp_err_t err = esp_lcd_panel_io_del(s_oled.io);
         s_oled.io = NULL;
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "Delete panel IO failed: %s", esp_err_to_name(err));
+            ret = ret != ESP_OK ? ret : err;
+        }
     }
     if (s_oled.bus_name != NULL) {
-        ESP_RETURN_ON_ERROR(esp_board_periph_unref_handle(s_oled.bus_name), TAG, "Release I2C reference failed");
+        esp_err_t err = esp_board_periph_unref_handle(s_oled.bus_name);
         s_oled.bus_name = NULL;
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "Release I2C reference failed: %s", esp_err_to_name(err));
+            ret = ret != ESP_OK ? ret : err;
+        }
     }
-    return ESP_OK;
+    return ret;
 }
 
 static int oled_ssd1306_init(void *cfg, int cfg_size, void **device_handle)
@@ -93,16 +105,23 @@ static int oled_ssd1306_init(void *cfg, int cfg_size, void **device_handle)
     return ESP_OK;
 
 fail:
-    ESP_ERROR_CHECK_WITHOUT_ABORT(oled_ssd1306_release());
-    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_board_device_power_ctrl(OLED_DEVICE, false));
-    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_board_device_deinit(VEXT_DEVICE));
+    // Board Manager releases the controller reference. Keep pull-ups powered on cleanup failure.
+    {
+        esp_err_t release_ret = oled_ssd1306_release();
+        if (release_ret == ESP_OK) {
+            ESP_ERROR_CHECK_WITHOUT_ABORT(esp_board_device_power_ctrl(OLED_DEVICE, false));
+        }
+    }
     return ret;
 }
 
 static int oled_ssd1306_deinit(void *device_handle)
 {
     (void)device_handle;
-    ESP_RETURN_ON_ERROR(oled_ssd1306_release(), TAG, "Release OLED failed");
+    esp_err_t ret = oled_ssd1306_release();
+    if (ret != ESP_OK) {
+        return ret;
+    }
     return esp_board_device_power_ctrl(OLED_DEVICE, false);
 }
 
